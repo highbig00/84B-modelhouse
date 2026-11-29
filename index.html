@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>더샵 검단레이크파크 23블록 6302동 1002호 · 84㎡B 모델하우스</title>
+<meta name="description" content="더샵 검단레이크파크 84㎡B 확장형 3D 모델하우스 투어 — 360° 투어, 자유 보행, 입체 평면도" />
+<meta name="theme-color" content="#f4f1ec" />
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css" />
+<link rel="stylesheet" href="styles.css" />
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js"
+  }
+}
+</script>
+</head>
+<body data-mode="pano">
+
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V21h13V9.5"/><path d="M10 21v-6h4v6"/>
+        </svg>
+      </span>
+      <span class="brand-text">
+        <b>더샵 검단레이크파크</b>
+        <i>23블록 6302동 1002호 · 84㎡B 확장형</i>
+      </span>
+    </div>
+
+    <nav class="modes" aria-label="보기 모드">
+      <button class="mode is-on" data-mode="pano" aria-label="360° 투어">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+          <ellipse cx="12" cy="12" rx="9" ry="4.2"/><path d="M12 3.2c2.4 1.6 3.8 5 3.8 8.8"/><path d="M12 20.8c-2.4-1.6-3.8-5-3.8-8.8"/>
+        </svg>
+        <span>360° 투어</span>
+      </button>
+      <button class="mode" data-mode="walk" aria-label="자유 보행">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="13" cy="4.4" r="1.9"/><path d="M12.2 8.2 9.4 13l2.6 1.6.6 5.4"/><path d="M12.2 8.2 15 11l2.6.4"/><path d="M9.4 13l-2.6 2.4"/>
+        </svg>
+        <span>자유 보행</span>
+      </button>
+      <button class="mode" data-mode="doll" aria-label="입체 평면도">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3 21 7.5v9L12 21 3 16.5v-9z"/><path d="M3 7.5 12 12l9-4.5"/><path d="M12 12v9"/>
+        </svg>
+        <span>입체 평면도</span>
+      </button>
+    </nav>
+
+    <div class="head-actions">
+      <button id="btnPlan" class="ghost">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/>
+        </svg>
+        <span>도면·사진</span>
+      </button>
+      <button id="btnHelp" class="ghost icon" aria-label="조작 도움말">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="9"/><path d="M9.4 9.2a2.7 2.7 0 1 1 3.6 2.5c-.6.3-1 .9-1 1.6v.4"/><circle cx="12" cy="17" r=".9" fill="currentColor" stroke="none"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="stage" id="stage">
+    <canvas id="scene"></canvas>
+    <div class="flash" id="flash"></div>
+
+    <div class="zoom" role="group" aria-label="화면 조절">
+      <button data-act="zin" aria-label="확대">+</button>
+      <button data-act="zout" aria-label="축소">−</button>
+      <button data-act="reset" aria-label="기본 시점">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4.5V10h5.5"/>
+        </svg>
+      </button>
+    </div>
+
+    <div class="room-badge">
+      <span class="dot"></span>
+      <div class="rb-text">
+        <h1 id="roomName">거실</h1>
+        <p id="roomDesc">남향 대형 창을 따라 밝은 오크 마루로 마감한 거실입니다. 주방·식당과 트여 이어집니다.</p>
+      </div>
+    </div>
+
+    <div class="walkpad" id="walkpad" hidden>
+      <button data-dir="f" aria-label="앞으로">↑</button>
+      <button data-dir="l" aria-label="왼쪽">←</button>
+      <button data-dir="b" aria-label="뒤로">↓</button>
+      <button data-dir="r" aria-label="오른쪽">→</button>
+    </div>
+
+    <aside class="minimap" id="minimap">
+      <div class="mm-head">
+        <span>현재 위치</span>
+        <button id="mmToggle" aria-label="미니맵 접기">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 15 6-6 6 6"/></svg>
+        </button>
+      </div>
+      <div class="mm-body"><div id="mmSvg"></div></div>
+    </aside>
+
+    <div class="toast" id="toast"></div>
+
+    <div class="loader" id="loader">
+      <div class="loader-in">
+        <span class="ring"></span>
+        <p>모델하우스를 준비하고 있습니다</p>
+        <small>84㎡B 확장형 · 3D 투어</small>
+      </div>
+    </div>
+  </main>
+
+  <section class="strip">
+    <div class="strip-head">
+      <h2>공간 둘러보기</h2>
+      <span id="roomCount">01 / 14</span>
+      <div class="strip-arrows">
+        <button id="btnPrev" aria-label="이전 공간">‹</button>
+        <button id="btnNext" aria-label="다음 공간">›</button>
+      </div>
+    </div>
+    <div class="cards" id="cards"></div>
+  </section>
+</div>
+
+<!-- 도면·사진 -->
+<div class="modal" id="planModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="planTitle">
+  <div class="sheet">
+    <header class="sheet-head">
+      <div>
+        <h2 id="planTitle">도면 · 사진</h2>
+        <p>더샵 검단레이크파크 <b class="unit-tag">23블록 6302동 1002호</b> · 84㎡B 확장형</p>
+      </div>
+      <button class="x" data-close aria-label="닫기">✕</button>
+    </header>
+    <div class="sheet-body">
+      <div class="plan-grid">
+        <div class="plan-col">
+          <figure class="plan-figure">
+            <img src="assets/floorplan-84b.png" alt="84㎡B 확장형 평면도" />
+            <figcaption>확장형 평면도 · 분양 홈페이지 제공</figcaption>
+          </figure>
+          <figure class="plan-figure">
+            <img src="assets/model-84b.jpg" alt="84㎡B 실물 모형" />
+            <figcaption>견본주택 실물 모형 · 84㎡B (다용도실·주방·침실1)</figcaption>
+          </figure>
+        </div>
+
+        <div class="plan-side">
+          <h3>타입 개요</h3>
+          <div class="specs">
+            <div class="spec">
+              <span class="spec-tag">22BL</span>
+              <dl>
+                <div><dt>세대수</dt><dd>177세대</dd></div>
+                <div><dt>전용면적</dt><dd>84.0342 <em>㎡</em></dd></div>
+                <div><dt>공급면적</dt><dd>112.2416 <em>㎡</em></dd></div>
+                <div><dt>계약면적</dt><dd>191.6124 <em>㎡</em></dd></div>
+              </dl>
+            </div>
+            <div class="spec">
+              <span class="spec-tag">23BL</span>
+              <dl>
+                <div><dt>세대수</dt><dd>159세대</dd></div>
+                <div><dt>전용면적</dt><dd>84.0342 <em>㎡</em></dd></div>
+                <div><dt>공급면적</dt><dd>112.2083 <em>㎡</em></dd></div>
+                <div><dt>계약면적</dt><dd>187.4225 <em>㎡</em></dd></div>
+              </dl>
+            </div>
+          </div>
+
+          <h3>공간 구성 <span class="muted">14</span></h3>
+          <ul class="legend">
+            <li>거실</li><li>주방·식당</li><li>다용도실</li><li>현관</li><li>팬트리</li>
+            <li>복도</li><li>침실3</li><li>침실2</li><li>욕실1</li><li>침실1</li>
+            <li>드레스룸</li><li>욕실2</li><li>발코니</li><li>실외기실</li>
+          </ul>
+
+          <p class="note">
+            실내 마감·가구·조명은 <b>84A e-모델하우스</b>를 참고해 재구성한 이미지입니다.
+            실제 시공 상태와 다를 수 있으며, 평면 치수는 도면을 바탕으로 근사한 값입니다.
+          </p>
+        </div>
+      </div>
+
+      <div id="galleryWrap" hidden>
+        <h3 class="gallery-title">공간 미리보기</h3>
+        <div class="gallery" id="gallery"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 조작 도움말 -->
+<div class="modal" id="helpModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="helpTitle">
+  <div class="sheet narrow">
+    <header class="sheet-head">
+      <div>
+        <h2 id="helpTitle">조작 도움말</h2>
+        <p>마우스 · 키보드 · 터치</p>
+      </div>
+      <button class="x" data-close aria-label="닫기">✕</button>
+    </header>
+    <div class="sheet-body">
+      <div class="help-block">
+        <h3><span class="pill">360° 투어</span></h3>
+        <ul>
+          <li><b>드래그</b> — 공간을 빙 돌며 둘러보기</li>
+          <li><b>휠 / + −</b> — 시점 거리 조절</li>
+          <li><b>⟲</b> — 기본 시점으로</li>
+        </ul>
+      </div>
+      <div class="help-block">
+        <h3><span class="pill">자유 보행</span></h3>
+        <ul>
+          <li><b>W A S D</b> 또는 <b>방향키</b> — 이동</li>
+          <li><b>Shift</b> — 빠르게 이동</li>
+          <li><b>드래그</b> — 시선 돌리기</li>
+          <li><b>화면의 ↑ ← ↓ →</b> — 터치로 이동</li>
+        </ul>
+      </div>
+      <div class="help-block">
+        <h3><span class="pill">입체 평면도</span></h3>
+        <ul>
+          <li><b>공간 클릭</b> — 해당 공간으로 들어가기</li>
+          <li><b>드래그</b> — 평면 회전</li>
+          <li><b>휠</b> — 확대·축소</li>
+        </ul>
+      </div>
+      <div class="help-block">
+        <h3><span class="pill">공통</span></h3>
+        <ul>
+          <li><b>1 / 2 / 3</b> — 모드 전환</li>
+          <li><b>R</b> — 기본 시점</li>
+          <li><b>Esc</b> — 창 닫기</li>
+          <li>하단 <b>공간 둘러보기</b> · 우하단 <b>현재 위치</b>에서 바로 이동</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="errlog"></div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
