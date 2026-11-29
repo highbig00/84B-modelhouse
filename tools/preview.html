@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>preview</title>
+<style>html,body{margin:0;height:100%;background:#dfe3da;overflow:hidden}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/"}}</script>
+</head><body>
+<script type="module">
+import * as THREE from 'three';
+import { ROOMS, H } from '../js/data.js';
+import { createUnit, MAT, addLights } from '../js/build.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.72;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+function bgTex() {
+  const c = document.createElement('canvas'); c.width = 8; c.height = 256;
+  const g = c.getContext('2d');
+  const grd = g.createLinearGradient(0, 0, 0, 256);
+  grd.addColorStop(0, '#c4cec5'); grd.addColorStop(0.45, '#d7dccf');
+  grd.addColorStop(0.72, '#dcdccd'); grd.addColorStop(1, '#cfcdbd');
+  g.fillStyle = grd; g.fillRect(0, 0, 8, 256);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+scene.background = bgTex();
+scene.fog = new THREE.Fog(0xdde2d5, 40, 150);
+
+const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.05, 300);
+const unit = createUnit();
+scene.add(unit.root);
+const lights = addLights(scene);
+
+function envTex() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+  const g = c.getContext('2d');
+  const grd = g.createLinearGradient(0, 0, 0, 256);
+  grd.addColorStop(0, '#c9d2d4'); grd.addColorStop(0.4, '#bfbcb2');
+  grd.addColorStop(0.55, '#a9a496'); grd.addColorStop(1, '#6f6a60');
+  g.fillStyle = grd; g.fillRect(0, 0, 512, 256);
+  for (const [x, y, w, h, a] of [[40, 60, 150, 110, 0.6], [300, 55, 130, 100, 0.4]]) {
+    const lg = g.createRadialGradient(x + w / 2, y + h / 2, 4, x + w / 2, y + h / 2, w / 1.4);
+    lg.addColorStop(0, `rgba(255,252,245,${a * 0.7})`); lg.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = lg; g.fillRect(x - 40, y - 40, w + 80, h + 80);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromEquirectangular(envTex()).texture;
+for (const m of Object.values(MAT)) {
+  if (m && m.isMeshStandardMaterial) {
+    m.envMapIntensity = m.envMapIntensity == null ? 0.4 : m.envMapIntensity;
+    m.needsUpdate = true;
+  }
+}
+
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const gtao = new GTAOPass(scene, camera, innerWidth, innerHeight);
+gtao.output = GTAOPass.OUTPUT.Default;
+gtao.blendIntensity = 1.0;
+gtao.updateGtaoMaterial({ radius: 0.30, distanceExponent: 1.6, thickness: 1.2, scale: 1.0, samples: 16, distanceFallOff: 1.0, screenSpaceRadius: false });
+gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 4, radiusExponent: 1, rings: 2, samples: 16 });
+composer.addPass(gtao);
+composer.addPass(new OutputPass());
+const smaa = new SMAAPass(innerWidth, innerHeight);
+composer.addPass(smaa);
+window.__ao = (on) => { gtao.enabled = !!on; renderNow(); };
+
+window.__view = (x, z, yawDeg, pitchDeg = 0, fov = 62, y = 1.5) => {
+  camera.fov = fov;
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  camera.position.set(x, y, z);
+  const yaw = yawDeg * Math.PI / 180, pitch = pitchDeg * Math.PI / 180;
+  const dir = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
+  camera.lookAt(camera.position.clone().add(dir));
+  renderNow();
+  return true;
+};
+function renderNow() { composer.render(); }
+window.__roomView = (id) => {
+  const r = ROOMS.find((q) => q.id === id);
+  const yaw = Math.atan2(r.aim[0] - r.pano[0], -(r.aim[1] - r.pano[1])) * 180 / Math.PI;
+  window.__view(r.pano[0], r.pano[1], yaw, (r.pitch || 0) * 180 / Math.PI, 67);
+  return yaw;
+};
+window.__resize = () => { renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); };
+window.__showDoll = (on) => {
+  unit.labels.visible = on;
+  unit.fixtures.visible = !on;
+  unit.exterior.visible = !on;
+  unit.dollbase.visible = on;
+  for (const c of unit.ceilings) c.visible = !on;
+  if (on) {
+    const az = 0.25, el = 0.72, d = 23;
+    camera.fov = 30; camera.updateProjectionMatrix();
+    camera.position.set(6.05 + Math.sin(az) * Math.cos(el) * d, Math.sin(el) * d, 4.85 + Math.cos(az) * Math.cos(el) * d);
+    camera.lookAt(6.05, 0.3, 4.85);
+  }
+  renderer.render(scene, camera);
+  return true;
+};
+window.__tune = (o = {}) => {
+  if (o.exp != null) renderer.toneMappingExposure = o.exp;
+  if (o.sun != null) lights.sun.intensity = o.sun;
+  if (o.hemi != null) lights.hemi.intensity = o.hemi;
+  if (o.env != null) scene.environmentIntensity = o.env;
+  if (o.fill != null) lights.fill.intensity = o.fill;
+  if (o.room != null) for (const l of lights.roomLights) l.intensity = o.room;
+  if (o.key != null) lights.key.intensity = o.key;
+  if (o.bounce != null) lights.bounce.intensity = o.bounce;
+  if (o.amb != null) lights.amb.intensity = o.amb;
+  if (o.ceilEm != null) { MAT.ceil.emissive = new THREE.Color(o.ceilEm); MAT.ceil.emissiveIntensity = o.ceilEmI || 1; MAT.ceil.needsUpdate = true; }
+  if (o.wallCol != null) { MAT.wall.color.set(o.wallCol); MAT.wall.needsUpdate = true; }
+  if (o.artCol != null) { MAT.artWall.color.set(o.artCol); MAT.artWall.needsUpdate = true; }
+  renderNow();
+  return true;
+};
+window.__tour = { renderer, scene, camera, unit, MAT, ROOMS, lights };
+// 첫 화면: 거실
+window.__roomView('living');
+</script>
+</body></html>

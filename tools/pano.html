@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>pano generator</title>
+<style>html,body{margin:0;background:#111;overflow:hidden}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/"}}</script>
+</head><body>
+<script type="module">
+import * as THREE from 'three';
+import { ROOMS } from '../js/data.js';
+import { createUnit, addLights } from '../js/build.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+const S = Number(new URLSearchParams(location.search).get('s') || 1024);
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.setSize(S, S);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.72;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+function bgTex() {
+  const c = document.createElement('canvas'); c.width = 8; c.height = 256;
+  const g = c.getContext('2d');
+  const grd = g.createLinearGradient(0, 0, 0, 256);
+  grd.addColorStop(0, '#c4cec5'); grd.addColorStop(0.45, '#d7dccf');
+  grd.addColorStop(0.72, '#dcdccd'); grd.addColorStop(1, '#cfcdbd');
+  g.fillStyle = grd; g.fillRect(0, 0, 8, 256);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+scene.background = bgTex();
+scene.fog = new THREE.Fog(0xdde2d5, 40, 150);
+
+const camera = new THREE.PerspectiveCamera(90, 1, 0.05, 300);
+const unit = createUnit();
+scene.add(unit.root);
+addLights(scene);
+
+function envTex() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+  const g = c.getContext('2d');
+  const grd = g.createLinearGradient(0, 0, 0, 256);
+  grd.addColorStop(0, '#c9d2d4'); grd.addColorStop(0.4, '#bfbcb2');
+  grd.addColorStop(0.55, '#a9a496'); grd.addColorStop(1, '#6f6a60');
+  g.fillStyle = grd; g.fillRect(0, 0, 512, 256);
+  for (const [x, y, w, h, a] of [[40, 60, 150, 110, 0.55], [300, 55, 130, 100, 0.4]]) {
+    const lg = g.createRadialGradient(x + w / 2, y + h / 2, 4, x + w / 2, y + h / 2, w / 1.4);
+    lg.addColorStop(0, `rgba(255,252,245,${a * 0.8})`); lg.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = lg; g.fillRect(x - 40, y - 40, w + 80, h + 80);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromEquirectangular(envTex()).texture;
+renderer.shadowMap.needsUpdate = true;
+
+const rt = new THREE.WebGLRenderTarget(S, S, { type: THREE.HalfFloatType, samples: 4 });
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const gtao = new GTAOPass(scene, camera, S, S);
+gtao.output = GTAOPass.OUTPUT.Default;
+gtao.blendIntensity = 1.0;
+gtao.updateGtaoMaterial({ radius: 0.26, distanceExponent: 1.6, thickness: 1.2, scale: 1.0, samples: 16, distanceFallOff: 1.0, screenSpaceRadius: false });
+gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 4, radiusExponent: 1, rings: 2, samples: 16 });
+composer.addPass(gtao);
+composer.addPass(new OutputPass());
+
+// CSS 큐브 면 순서에 맞춘 방향: [nz, px, pz, nx, ny, py]
+const FACE_DIRS = [
+  [0, 0, -1, 0, 1, 0],
+  [1, 0, 0, 0, 1, 0],
+  [0, 0, 1, 0, 1, 0],
+  [-1, 0, 0, 0, 1, 0],
+  [0, -1, 0, 0, 0, 1],
+  [0, 1, 0, 0, 0, -1],
+];
+
+function placeCamera(x, z, yawDeg, pitchDeg, fov, y) {
+  camera.up.set(0, 1, 0);
+  camera.fov = fov; camera.aspect = 1; camera.updateProjectionMatrix();
+  camera.position.set(x, y, z);
+  const yaw = yawDeg * Math.PI / 180, pitch = pitchDeg * Math.PI / 180;
+  const dir = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
+  camera.lookAt(camera.position.clone().add(dir));
+  camera.updateMatrixWorld();
+}
+
+window.__face = (roomIdx, faceIdx) => {
+  const r = ROOMS[roomIdx];
+  camera.up.set(0, 1, 0);
+  camera.fov = 90; camera.aspect = 1; camera.updateProjectionMatrix();
+  camera.position.set(r.pano[0], 1.5, r.pano[1]);
+  const [dx, dy, dz, ux, uy, uz] = FACE_DIRS[faceIdx];
+  camera.lookAt(new THREE.Vector3(r.pano[0] + dx, 1.5 + dy, r.pano[1] + dz));
+  camera.up.set(ux, uy, uz);
+  camera.lookAt(new THREE.Vector3(r.pano[0] + dx, 1.5 + dy, r.pano[1] + dz));
+  camera.updateMatrixWorld();
+  renderer.shadowMap.needsUpdate = true;
+  composer.render();
+  return renderer.domElement.toDataURL('image/jpeg', 0.94);
+};
+
+window.__thumb = (roomIdx, w = 480, h = 300) => {
+  const r = ROOMS[roomIdx];
+  const t = r.thumb || null;
+  const ex = t ? t.pos[0] : r.eye[0], ey = t ? t.pos[1] : r.eye[1], ez = t ? t.pos[2] : r.eye[2];
+  const lx = t ? t.look[0] : r.target[0], ly = t ? t.look[1] : r.target[1], lz = t ? t.look[2] : r.target[2];
+  const dx = lx - ex, dy = ly - ey, dz = lz - ez;
+  const yawDeg = Math.atan2(dx, -dz) * 180 / Math.PI;
+  const pitchDeg = Math.atan2(dy, Math.hypot(dx, dz)) * 180 / Math.PI;
+  renderer.setSize(w, h);
+  composer.setSize(w, h);
+  camera.aspect = w / h;
+  placeCamera(ex, ez, yawDeg, pitchDeg, t ? t.fov : 66, ey);
+  renderer.shadowMap.needsUpdate = true;
+  composer.render();
+  const url = renderer.domElement.toDataURL('image/jpeg', 0.9);
+  renderer.setSize(S, S); composer.setSize(S, S);
+  return url;
+};
+
+window.__walkable = (x, z) => {
+  const R = 0.22;
+  function d2s(px, pz, s) {
+    const dx = s.x2 - s.x1, dz = s.z2 - s.z1, L2 = dx * dx + dz * dz;
+    let t = L2 > 0 ? ((px - s.x1) * dx + (pz - s.z1) * dz) / L2 : 0;
+    t = Math.max(0, Math.min(1, t));
+    return Math.hypot(px - (s.x1 + t * dx), pz - (s.z1 + t * dz));
+  }
+  for (const u of window.__unitColliders || []) if (d2s(x, z, u) < R + u.t / 2) return false;
+  for (const b of window.__unitBlockers || []) if (x > b[0] - R && x < b[2] + R && z > b[1] - R && z < b[3] + R) return false;
+  return true;
+};
+window.__unitColliders = unit.colliders;
+window.__unitBlockers = unit.blockers;
+window.__ready = true;
+</script>
+</body></html>

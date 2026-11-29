@@ -1,14 +1,15 @@
 /* ──────────────────────────────────────────────────────────────
-   더샵 검단레이크파크 84㎡B — 3D 모델하우스 투어
-   Three.js · 무빌드 정적 사이트
+   더샵 검단레이크파크 84㎡B — 3D 모델하우스 투어  (v2)
+   360° 투어 : 큐브 파노라마(사전 렌더) · 자유 보행·입체 평면도 : WebGL
    ────────────────────────────────────────────────────────────── */
 import * as THREE from 'three';
 import { ROOMS, SOLIDS, H } from './data.js';
-import { createUnit, MAT } from './build.js';
+import { createUnit, MAT, addLights } from './build.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const DEG = Math.PI / 180;
 
 /* ══════════════ 오류 표시 ══════════════ */
 window.addEventListener('error', (e) => showError(e.message));
@@ -20,75 +21,56 @@ function showError(msg) {
   el.textContent = '⚠ ' + msg;
 }
 
-/* ══════════════ 기본 설정 ══════════════ */
-const EYE_H = 1.55;
-const PLAYER_R = 0.22;
-const FOV = 68;
-const DOLL = { cx: 6.05, cz: 4.85, dist: 10.4, elev: 0.88, azim: 0.14 };
-
+/* ══════════════ 무대 ══════════════ */
 const stage = $('#stage');
 const canvas = $('#scene');
+const panoEl = $('#pano');
+const cube = $('#cube');
+const FACE_SIZE = 1025;
+const FACE_HALF = FACE_SIZE / 2;
+const FACE_TR = ['', 'rotateY(-90deg)', 'rotateY(180deg)', 'rotateY(90deg)', 'rotateX(-90deg)', 'rotateX(90deg)'];
 
+const faces = FACE_TR.map((tr) => {
+  const d = document.createElement('div');
+  d.className = 'face';
+  d.style.transform = `${tr} translateZ(${-FACE_HALF}px)`;
+  cube.appendChild(d);
+  return d;
+});
+
+/* ══════════════ 렌더러 (자유 보행 · 입체 평면도) ══════════════ */
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate = false;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.92;
+renderer.toneMappingExposure = 0.72;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.localClippingEnabled = true;
 
 const scene = new THREE.Scene();
 scene.background = backgroundTexture();
-const camera = new THREE.PerspectiveCamera(FOV, 1, 0.05, 200);
-
-/* 위에서 자르는 클리핑 평면 (입체 평면도) */
-const clipPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 50);
+scene.fog = new THREE.Fog(0xdde2d5, 40, 150);
+const camera = new THREE.PerspectiveCamera(68, 1, 0.05, 300);
 
 function backgroundTexture() {
   const c = document.createElement('canvas');
   c.width = 8; c.height = 256;
   const g = c.getContext('2d');
   const grd = g.createLinearGradient(0, 0, 0, 256);
-  grd.addColorStop(0, '#cfdbe6');
-  grd.addColorStop(0.42, '#e2e6e4');
-  grd.addColorStop(0.62, '#efeae1');
-  grd.addColorStop(1, '#d9d3c7');
+  grd.addColorStop(0, '#c4cec5');
+  grd.addColorStop(0.45, '#d7dccf');
+  grd.addColorStop(0.72, '#dcdccd');
+  grd.addColorStop(1, '#cfcdbd');
   g.fillStyle = grd; g.fillRect(0, 0, 8, 256);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
 
-/* ══════════════ 조명 ══════════════ */
-const hemi = new THREE.HemisphereLight(0xfff7ea, 0x8b8478, 0.42);
-scene.add(hemi);
-
-const sun = new THREE.DirectionalLight(0xfff2dc, 1.55);
-sun.position.set(2.5, 16, 26);
-sun.target.position.set(6.0, 0, 4.5);
-sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
-sun.shadow.camera.left = -19; sun.shadow.camera.right = 19;
-sun.shadow.camera.top = 19; sun.shadow.camera.bottom = -19;
-sun.shadow.camera.near = 1; sun.shadow.camera.far = 80;
-sun.shadow.camera.updateProjectionMatrix();
-sun.shadow.bias = -0.0006;
-sun.shadow.normalBias = 0.02;
-scene.add(sun); scene.add(sun.target);
-
-const fill = new THREE.DirectionalLight(0xdce6f2, 0.3);
-fill.position.set(-14, 10, -12);
-scene.add(fill);
-
-const bounce = new THREE.DirectionalLight(0xfff0e0, 0.16);
-bounce.position.set(6, -6, 6);
-scene.add(bounce);
-
-/* ══════════════ 모델 구성 ══════════════ */
-const unit = createUnit(clipPlane);
+const unit = createUnit();
 scene.add(unit.root);
+const lights = addLights ? addLights(scene) : null;
 
 /* 환경 반사 — 금속·유리에 밝은 실내가 비치도록 */
 function envTexture() {
@@ -96,15 +78,12 @@ function envTexture() {
   c.width = 512; c.height = 256;
   const g = c.getContext('2d');
   const grd = g.createLinearGradient(0, 0, 0, 256);
-  grd.addColorStop(0, '#f6fafd');
-  grd.addColorStop(0.38, '#eae7df');
-  grd.addColorStop(0.52, '#ded8cc');
-  grd.addColorStop(1, '#a9a294');
+  grd.addColorStop(0, '#c9d2d4'); grd.addColorStop(0.4, '#bfbcb2');
+  grd.addColorStop(0.55, '#a9a496'); grd.addColorStop(1, '#6f6a60');
   g.fillStyle = grd; g.fillRect(0, 0, 512, 256);
-  // 밝은 창문 영역
-  for (const [x, y, w, h, a] of [[40, 60, 150, 90, .55], [300, 55, 120, 80, .35]]) {
+  for (const [x, y, w, h, a] of [[40, 60, 150, 110, 0.55], [300, 55, 130, 100, 0.4]]) {
     const lg = g.createRadialGradient(x + w / 2, y + h / 2, 4, x + w / 2, y + h / 2, w / 1.4);
-    lg.addColorStop(0, `rgba(255,255,255,${a})`);
+    lg.addColorStop(0, `rgba(255,252,245,${a * 0.8})`);
     lg.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = lg; g.fillRect(x - 40, y - 40, w + 80, h + 80);
   }
@@ -116,35 +95,17 @@ function envTexture() {
 try {
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromEquirectangular(envTexture()).texture;
-  for (const m of Object.values(MAT)) {
-    if (m && m.isMeshStandardMaterial) {
-      m.envMapIntensity = m.metalness > 0.4 ? 0.9 : 0.18;
-      m.needsUpdate = true;
-    }
-  }
-} catch (e) { /* 환경맵 실패해도 계속 */ }
-
-/* 공간별 천장 조명 */
-const roomLights = [];
-for (const r of ROOMS) {
-  const [x0, z0, x1, z1] = r.rect;
-  const l = new THREE.PointLight(0xfff0da, 3.2, 4.2, 2);
-  l.position.set((x0 + x1) / 2, 2.32, (z0 + z1) / 2);
-  scene.add(l);
-  roomLights.push(l);
-}
-/* 주방·거실은 조금 더 밝게 */
-const keyLight = new THREE.PointLight(0xfff3e2, 4.5, 6.0, 2);
-keyLight.position.set(6.7, 2.35, 6.8);
-scene.add(keyLight);
-
-renderer.shadowMap.needsUpdate = true;
+} catch (e) { /* 환경맵 없이 계속 */ }
 
 /* ══════════════ 상태 ══════════════ */
+const EYE_H = 1.55;
+const PLAYER_R = 0.17;
+const DOLL = { cx: 6.05, cz: 4.85, dist: 21.0, elev: 0.90, azim: -0.13, fov: 32 };
+
 const state = {
   mode: 'pano',
   room: 0,
-  pano: { yaw: 0, pitch: 0, radius: 2.4, target: new THREE.Vector3(6.05, 1.1, 7) },
+  pano: { yaw: 0, pitch: 0, fov: 67 },
   walk: { yaw: 0, pitch: 0, pos: new THREE.Vector3(6, EYE_H, 8), bob: 0 },
   doll: { azim: DOLL.azim, elev: DOLL.elev, dist: DOLL.dist },
 };
@@ -153,8 +114,108 @@ let tween = null;
 let pointer = null;
 let dragging = false;
 let hovered = null;
+let paused = false;
+let lastW = 0, lastH = 0;
 
-/* ══════════════ 카메라 유틸 ══════════════ */
+/* ══════════════ 큐브 파노라마 ══════════════ */
+let panoLoaded = null;
+
+function roomYaw(r) {
+  return Math.atan2(r.aim[0] - r.pano[0], -(r.aim[1] - r.pano[1])) / DEG;
+}
+
+function panoUrl(id, i) { return `assets/pano/${id}-${i}.webp`; }
+
+function setPanoImages(r, cb) {
+  let left = 6;
+  const done = () => { if (--left === 0 && cb) cb(); };
+  faces.forEach((f, i) => {
+    const url = panoUrl(r.id, i);
+    const img = new Image();
+    img.onload = () => {
+      f.style.backgroundImage = `url("${url}")`;
+      done();
+    };
+    img.onerror = () => { f.style.backgroundImage = ''; done(); };
+    img.src = url;
+  });
+}
+
+function applyPano() {
+  const h = stage.clientHeight || 1;
+  const p = state.pano;
+  const t = h * 0.5 / Math.tan(p.fov * DEG * 0.5);
+  panoEl.style.perspective = `${t}px`;
+  cube.style.transform = `translateZ(${t}px) rotateX(${p.pitch}deg) rotateY(${p.yaw}deg)`;
+  // 얼굴 해상도(1025px)에 맞춘 배율 — 화면에 꽉 차게
+  const scale = Math.max(0.6, 1);
+  cube.style.setProperty('--s', scale);
+}
+
+function seedPano(i) {
+  const r = ROOMS[i];
+  state.pano.yaw = roomYaw(r);
+  updateMarker(r.pano[0], r.pano[1], roomYaw(r) * DEG);
+  state.pano.pitch = -(r.pitch || 0) / DEG * 1;
+  state.pano.fov = 67;
+}
+
+function showPano(i, opts = {}) {
+  const r = ROOMS[i];
+  const go = () => {
+    setPanoImages(r, () => {
+      applyPano();
+      $('#loader') && $('#loader').classList.add('out');
+    });
+    updateMarker(r.pano[0], r.pano[1], state.pano.yaw * DEG);
+    if (opts.instant) {
+      faces.forEach((f) => f.classList.add('on'));
+    }
+  };
+  go();
+}
+
+/* ══════════════ 모드 ══════════════ */
+function setMode(mode, opts = {}) {
+  if (!opts.force && mode === state.mode) return;
+  state.mode = mode;
+  document.body.dataset.mode = mode;
+  $$('.mode').forEach((b) => b.classList.toggle('is-on', b.dataset.mode === mode));
+  $('#walkpad').hidden = mode !== 'walk';
+  panoEl.hidden = mode !== 'pano';
+  canvas.style.visibility = mode === 'pano' ? 'hidden' : 'visible';
+
+  if (mode === 'pano') {
+    seedPano(state.room);
+    showPano(state.room, { instant: true });
+    paused = true;
+    hint('드래그해 360°로 둘러보세요 · 휠로 확대');
+  } else if (mode === 'walk') {
+    seedWalk(state.room);
+    paused = false;
+    applyDoll(false);
+    hint('WASD · 방향키로 이동, 드래그로 시선');
+    resize();
+  } else {
+    paused = false;
+    applyDoll(true);
+    hint('공간을 눌러 들어가 보세요');
+    resize();
+  }
+  syncUrl();
+}
+
+function applyDoll(on) {
+  unit.labels.visible = on;
+  unit.fixtures.visible = !on;
+  unit.exterior.visible = !on;
+  unit.dollbase.visible = on;
+  for (const c of unit.ceilings) c.visible = !on;
+  scene.fog = on ? null : new THREE.Fog(0xdde2d5, 40, 150);
+  renderer.shadowMap.needsUpdate = true;
+}
+
+/* ══════════════ 카메라 ══════════════ */
 function dirFrom(yaw, pitch) {
   const cp = Math.cos(pitch);
   return new THREE.Vector3(Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp);
@@ -172,30 +233,21 @@ function roomVectors(r) {
   const pitch = Math.asin(clamp(-d.y / radius, -1, 1));
   return { eye, tgt, radius, yaw, pitch };
 }
-
-/* 현재 모드의 목표 카메라 자세 */
+function seedWalk(i) {
+  const v = roomVectors(ROOMS[i]);
+  state.walk.pos.copy(v.eye);
+  state.walk.yaw = v.yaw;
+  state.walk.pitch = v.pitch;
+  state.walk.bob = 0;
+}
 function modeCamera(mode = state.mode) {
-  if (mode === 'pano') {
-    const p = state.pano;
-    const dir = dirFrom(p.yaw, p.pitch);
-    const pos = p.target.clone().addScaledVector(dir, -p.radius);
-    const r = ROOMS[state.room];
-    if (!r.noClamp) {
-      const [x0, z0, x1, z1] = r.rect;
-      const m = Math.min(0.22, (x1 - x0) / 4, (z1 - z0) / 4);
-      pos.x = clamp(pos.x, x0 + m, x1 - m);
-      pos.z = clamp(pos.z, z0 + m, z1 - m);
-    }
-    pos.y = clamp(pos.y, 0.55, H - 0.12);
-    return { pos, quat: lookQuat(pos, p.target) };
-  }
   if (mode === 'walk') {
+    if (camera.fov !== 68) { camera.fov = 68; camera.updateProjectionMatrix(); }
     const w = state.walk;
     const pos = w.pos.clone();
     pos.y = EYE_H + w.bob;
     return { pos, quat: lookQuat(pos, pos.clone().add(dirFrom(w.yaw, w.pitch))) };
   }
-  // doll
   const d = state.doll;
   const ce = Math.cos(d.elev), se = Math.sin(d.elev);
   const pos = new THREE.Vector3(
@@ -203,10 +255,11 @@ function modeCamera(mode = state.mode) {
     se * d.dist,
     DOLL.cz + Math.cos(d.azim) * ce * d.dist,
   );
-  return { pos, quat: lookQuat(pos, new THREE.Vector3(DOLL.cx, 0.35, DOLL.cz)) };
+  camera.fov = DOLL.fov;
+  camera.updateProjectionMatrix();
+  return { pos, quat: lookQuat(pos, new THREE.Vector3(DOLL.cx, 0.15, DOLL.cz)) };
 }
-
-function tweenTo(target, dur = 820) {
+function tweenTo(target, dur = 700) {
   tween = {
     start: performance.now(), dur,
     p0: camera.position.clone(), q0: camera.quaternion.clone(),
@@ -214,102 +267,28 @@ function tweenTo(target, dur = 820) {
   };
 }
 
-/* 방 기본 시점을 상태에 반영 */
-function seedRoom(i, mode) {
-  const r = ROOMS[i];
-  const v = roomVectors(r);
-  if (mode === 'pano') {
-    state.pano.target.copy(v.tgt);
-    state.pano.yaw = v.yaw;
-    state.pano.pitch = v.pitch;
-    state.pano.radius = v.radius;
-  } else if (mode === 'walk') {
-    state.walk.pos.copy(v.eye);
-    state.walk.yaw = v.yaw;
-    state.walk.pitch = v.pitch;
-    state.walk.bob = 0;
-  }
-}
-
-/* ══════════════ 모드 전환 ══════════════ */
-function setMode(mode, opts = {}) {
-  const prev = state.mode;
-  if (!opts.force && mode === prev) return;
-
-  // 현재 카메라 자세를 이전 모드 상태로 저장 (이어서 이동)
-  if (prev === 'walk' && mode !== 'walk') {
-    state.walk.bob = 0;
-  }
-
-  state.mode = mode;
-  if (mode !== 'doll' && opts.room != null) {
-    /* room 이 지정된 경우 */
-  }
-  if (mode === 'walk') {
-    seedRoom(state.room, 'walk');
-  } else if (mode === 'pano') {
-    seedRoom(state.room, 'pano');
-  }
-
-  applyClip(mode === 'doll');
-  unit.labels.visible = mode === 'doll';
-  if (unit.exterior) unit.exterior.visible = mode !== 'doll';
-  if (unit.fixtures) unit.fixtures.visible = mode !== 'doll';
-  document.body.dataset.mode = mode;
-  $$('.mode').forEach((b) => b.classList.toggle('is-on', b.dataset.mode === mode));
-  $('#walkpad').hidden = mode !== 'walk';
-
-  const target = modeCamera(mode);
-  if (opts.instant) {
-    camera.position.copy(target.pos);
-    camera.quaternion.copy(target.quat);
-  } else {
-    tweenTo(target, opts.dur || 820);
-  }
-  renderer.shadowMap.needsUpdate = true;
-  hint(mode === 'pano' ? '드래그해 360°로 둘러보세요 · 휠로 확대'
-    : mode === 'walk' ? 'WASD · 방향키로 이동, 드래그로 시선'
-      : '공간을 눌러 들어가 보세요');
-  syncUrl();
-}
-
-function applyClip(on) {
-  clipPlane.constant = on ? 1.15 : 50;
-  hemi.intensity = on ? 0.62 : 0.42;
-  for (const l of roomLights) l.intensity = on ? 1.9 : 3.2;
-  if (typeof keyLight !== 'undefined' && keyLight) keyLight.intensity = on ? 2.6 : 4.5;
-  renderer.shadowMap.needsUpdate = true;
-}
-
-/* ══════════════ 공간 선택 ══════════════ */
+/* ══════════════ 공간 이동 ══════════════ */
 function goToRoom(i, opts = {}) {
   if (i < 0 || i >= ROOMS.length) return;
-  const changed = i !== state.room;
   state.room = i;
   updateRoomUI();
+  fadeFlash();
   if (state.mode === 'doll' && !opts.stayInDoll) {
     setMode('pano', { force: true });
     return;
   }
-  if (state.mode === 'walk') {
-    // 서 있는 자리가 막혀 있는 좁은 공간이면 360° 투어로 전환
-    if (!canWalk(ROOMS[i].eye[0], ROOMS[i].eye[2])) {
-      setMode('pano', { force: true });
-      return;
-    }
-    seedRoom(i, 'walk');
-    if (changed) fadeFlash();
+  if (state.mode === 'pano') {
+    seedPano(i);
+    showPano(i);
     return;
   }
-  seedRoom(i, 'pano');
-  const target = modeCamera('pano');
-  if (opts.instant) {
-    camera.position.copy(target.pos);
-    camera.quaternion.copy(target.quat);
-  } else {
-    tweenTo(target, opts.dur || 700);
+  if (!canWalk(ROOMS[i].eye[0], ROOMS[i].eye[2])) {
+    setMode('pano', { force: true });
+    return;
   }
-  syncUrl();
+  seedWalk(i);
+  const target = modeCamera('walk');
+  tweenTo(target, opts.dur || 520);
 }
 
 function updateRoomUI() {
@@ -326,12 +305,13 @@ function updateRoomUI() {
 let flashTimer = null;
 function fadeFlash() {
   const el = $('#flash');
+  if (!el) return;
   el.classList.add('on');
   clearTimeout(flashTimer);
-  flashTimer = setTimeout(() => el.classList.remove('on'), 160);
+  flashTimer = setTimeout(() => el.classList.remove('on'), 180);
 }
 
-/* ══════════════ 이동 (자유 보행) ══════════════ */
+/* ══════════════ 보행 ══════════════ */
 function distToSeg(px, pz, s) {
   const dx = s.x2 - s.x1, dz = s.z2 - s.z1;
   const L2 = dx * dx + dz * dz;
@@ -349,21 +329,18 @@ function canWalk(x, z) {
   }
   return true;
 }
-
 function roomAt(x, z) {
   for (let i = 0; i < ROOMS.length; i++) {
     const [x0, z0, x1, z1] = ROOMS[i].rect;
-    // 벽 안쪽만 인정
     if (x >= x0 - 0.06 && x <= x1 + 0.06 && z >= z0 - 0.06 && z <= z1 + 0.06) return i;
   }
   return -1;
 }
-
 function updateWalk(dt) {
   const w = state.walk;
   const f = (keys.f ? 1 : 0) - (keys.b ? 1 : 0);
   const s = (keys.r ? 1 : 0) - (keys.l ? 1 : 0);
-  const speed = keys.run ? 3.1 : 1.85;
+  const speed = keys.run ? 3.0 : 1.75;
   if (f || s) {
     const dir = dirFrom(w.yaw, 0);
     const right = new THREE.Vector3(Math.cos(w.yaw), 0, Math.sin(w.yaw));
@@ -383,6 +360,35 @@ function updateWalk(dt) {
 }
 
 /* ══════════════ 입력 ══════════════ */
+function panoPointerDown(e) {
+  pointer = { x: e.clientX, y: e.clientY, id: e.pointerId, t: performance.now(), moved: 0 };
+  panoEl.setPointerCapture(e.pointerId);
+  panoEl.classList.add('dragging');
+}
+function panoPointerMove(e) {
+  if (!pointer || e.pointerId !== pointer.id) return;
+  const dx = e.clientX - pointer.x, dy = e.clientY - pointer.y;
+  pointer.x = e.clientX; pointer.y = e.clientY;
+  pointer.moved += Math.abs(dx) + Math.abs(dy);
+  const k = state.pano.fov / 340;
+  state.pano.yaw += dx * k;
+  state.pano.pitch = clamp(state.pano.pitch - dy * k, -83, 83);
+  applyPano();
+}
+function panoPointerUp(e) {
+  pointer = null;
+  panoEl.classList.remove('dragging');
+}
+panoEl.addEventListener('pointerdown', panoPointerDown);
+panoEl.addEventListener('pointermove', panoPointerMove);
+panoEl.addEventListener('pointerup', panoPointerUp);
+panoEl.addEventListener('pointercancel', panoPointerUp);
+panoEl.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  state.pano.fov = clamp(state.pano.fov + e.deltaY * 0.04, 38, 88);
+  applyPano();
+}, { passive: false });
+
 canvas.addEventListener('pointerdown', (e) => {
   if (e.pointerType === 'mouse' && e.button !== 0) return;
   pointer = { x: e.clientX, y: e.clientY, id: e.pointerId, t: performance.now(), moved: 0 };
@@ -390,26 +396,22 @@ canvas.addEventListener('pointerdown', (e) => {
   canvas.setPointerCapture(e.pointerId);
   canvas.classList.add('grabbing');
 });
-
 canvas.addEventListener('pointermove', (e) => {
   if (!pointer || e.pointerId !== pointer.id) {
     if (state.mode === 'doll') hoverDoll(e);
     return;
   }
-  const dx = e.clientX - pointer.x;
-  const dy = e.clientY - pointer.y;
+  const dx = e.clientX - pointer.x, dy = e.clientY - pointer.y;
   pointer.x = e.clientX; pointer.y = e.clientY;
   pointer.moved += Math.abs(dx) + Math.abs(dy);
   if (state.mode === 'doll') {
     state.doll.azim -= dx * 0.005;
-    state.doll.elev = clamp(state.doll.elev + dy * 0.004, 0.35, 1.42);
+    state.doll.elev = clamp(state.doll.elev + dy * 0.004, 0.35, 1.36);
     return;
   }
-  const tgt = state.mode === 'walk' ? state.walk : state.pano;
-  tgt.yaw -= dx * 0.0042;
-  tgt.pitch = clamp(tgt.pitch + dy * 0.0042, -1.15, 1.15);
+  state.walk.yaw -= dx * 0.0042;
+  state.walk.pitch = clamp(state.walk.pitch + dy * 0.0042, -1.15, 1.15);
 });
-
 function endPointer(e) {
   if (!pointer) return;
   const quick = performance.now() - pointer.t < 320 && pointer.moved < 8;
@@ -420,19 +422,11 @@ function endPointer(e) {
 }
 canvas.addEventListener('pointerup', endPointer);
 canvas.addEventListener('pointercancel', () => { pointer = null; dragging = false; canvas.classList.remove('grabbing'); });
-
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
-  if (state.mode === 'doll') {
-    state.doll.dist = clamp(state.doll.dist + e.deltaY * 0.012, 7, 26);
-  } else if (state.mode === 'pano') {
-    const r = ROOMS[state.room];
-    const maxR = Math.max(2.2, Math.hypot(r.rect[2] - r.rect[0], r.rect[3] - r.rect[1]) * 0.8);
-    state.pano.radius = clamp(state.pano.radius + e.deltaY * 0.0022, 0.7, maxR);
-  }
+  if (state.mode === 'doll') state.doll.dist = clamp(state.doll.dist + e.deltaY * 0.02, 11, 34);
 }, { passive: false });
 
-/* 키보드 */
 const KEYMAP = {
   KeyW: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b',
   KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r',
@@ -444,6 +438,12 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Digit2') { setMode('walk'); return; }
   if (e.code === 'Digit3') { setMode('doll'); return; }
   if (e.code === 'KeyR') { resetView(); return; }
+  if (state.mode === 'pano') {
+    if (e.code === 'ArrowLeft') { state.pano.yaw -= 4; applyPano(); e.preventDefault(); return; }
+    if (e.code === 'ArrowRight') { state.pano.yaw += 4; applyPano(); e.preventDefault(); return; }
+    if (e.code === 'ArrowUp') { state.pano.pitch = clamp(state.pano.pitch + 3, -83, 83); applyPano(); e.preventDefault(); return; }
+    if (e.code === 'ArrowDown') { state.pano.pitch = clamp(state.pano.pitch - 3, -83, 83); applyPano(); e.preventDefault(); return; }
+  }
   const k = KEYMAP[e.code];
   if (k) {
     if (state.mode !== 'walk') return;
@@ -458,7 +458,6 @@ window.addEventListener('keyup', (e) => {
   if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') keys.run = 0;
 });
 
-/* 화면 이동 버튼 */
 $$('#walkpad button').forEach((b) => {
   const k = b.dataset.dir;
   const on = (e) => { e.preventDefault(); keys[k] = 1; b.classList.add('act'); };
@@ -469,37 +468,41 @@ $$('#walkpad button').forEach((b) => {
   b.addEventListener('pointercancel', off);
 });
 
-/* 줌 버튼 */
 $$('[data-act]').forEach((b) => {
   b.addEventListener('click', () => {
     const a = b.dataset.act;
     if (a === 'reset') return resetView();
     if (state.mode === 'walk') return;
     if (state.mode === 'pano') {
-      state.pano.radius = clamp(state.pano.radius + (a === 'zin' ? -0.4 : 0.4), 0.7, 5);
+      state.pano.fov = clamp(state.pano.fov + (a === 'zin' ? -6 : 6), 38, 88);
+      applyPano();
     } else {
-      state.doll.dist = clamp(state.doll.dist + (a === 'zin' ? -1.6 : 1.6), 7, 26);
+      state.doll.dist = clamp(state.doll.dist + (a === 'zin' ? -2.5 : 2.5), 11, 34);
     }
   });
 });
 
 function resetView() {
-  seedRoom(state.room, state.mode === 'walk' ? 'walk' : 'pano');
-  if (state.mode === 'doll') { state.doll.azim = DOLL.azim; state.doll.elev = DOLL.elev; state.doll.dist = DOLL.dist; }
-  tweenTo(modeCamera(), 520);
+  if (state.mode === 'pano') {
+    seedPano(state.room);
+    applyPano();
+  } else if (state.mode === 'walk') {
+    seedWalk(state.room);
+    tweenTo(modeCamera('walk'), 480);
+  } else {
+    state.doll.azim = DOLL.azim; state.doll.elev = DOLL.elev; state.doll.dist = DOLL.dist;
+  }
   hint('기본 시점으로 돌아왔습니다');
 }
 
 /* ══════════════ 입체 평면도 피킹 ══════════════ */
 const raycaster = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
-
 function setNdc(e) {
   const rect = canvas.getBoundingClientRect();
   ndc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
   ndc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
 }
-
 function pickDoll(e) {
   setNdc(e);
   raycaster.setFromCamera(ndc, camera);
@@ -509,7 +512,6 @@ function pickDoll(e) {
     if (idx >= 0) goToRoom(idx);
   }
 }
-
 function hoverDoll(e) {
   setNdc(e);
   raycaster.setFromCamera(ndc, camera);
@@ -520,10 +522,8 @@ function hoverDoll(e) {
   canvas.style.cursor = id ? 'pointer' : '';
   for (const f of unit.roomFloors) {
     const on = f.userData.roomId === id || f.userData.roomId === ROOMS[state.room].id;
-    f.material.emissive.setHex(f.userData.roomId === id ? 0x6d5a3a : 0x000000);
-    f.material.emissiveIntensity = f.userData.roomId === id ? 0.35 : 0;
-    if (on) f.material.emissive.setHex(f.userData.roomId === id ? 0x6d5a3a : 0x2a2418);
-    if (on) f.material.emissiveIntensity = f.userData.roomId === id ? 0.35 : 0.12;
+    f.material.emissive.setHex(f.userData.roomId === id ? 0x8a7a58 : (on ? 0x3a3324 : 0x000000));
+    f.material.emissiveIntensity = f.userData.roomId === id ? 0.5 : (on ? 0.22 : 0);
   }
 }
 
@@ -535,14 +535,11 @@ function buildMinimap() {
   svg.setAttribute('viewBox', `${-pad} ${-pad} ${W + pad * 2} ${D + pad * 2}`);
   svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
   svg.id = 'mmSvg';
-
   const bg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
   bg.setAttribute('x', -pad); bg.setAttribute('y', -pad);
   bg.setAttribute('width', W + pad * 2); bg.setAttribute('height', D + pad * 2);
-  bg.setAttribute('fill', '#f6f3ee');
+  bg.setAttribute('fill', '#f7f5ef');
   svg.appendChild(bg);
-
-  // 외곽 (테두리)
   for (const r of ROOMS) {
     const [x0, z0, x1, z1] = r.rect;
     const el = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
@@ -553,48 +550,41 @@ function buildMinimap() {
     el.setAttribute('data-id', r.id);
     el.setAttribute('class', 'mm-room');
     el.addEventListener('click', () => goToRoom(ROOMS.findIndex((x) => x.id === r.id)));
-    el.addEventListener('mouseenter', () => { el.classList.add('hov'); });
-    el.addEventListener('mouseleave', () => { el.classList.remove('hov'); });
+    el.addEventListener('mouseenter', () => el.classList.add('hov'));
+    el.addEventListener('mouseleave', () => el.classList.remove('hov'));
     const t = document.createElementNS('http://www.w3.org/2000/svg', 'title');
     t.textContent = r.name;
     el.appendChild(t);
     svg.appendChild(el);
   }
-
-  // PD·PS 샤프트 (구조 코어)
   for (const s of SOLIDS) {
     const [x0, z0, x1, z1] = s.rect;
     const el = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
     el.setAttribute('x', x0); el.setAttribute('y', z0);
     el.setAttribute('width', x1 - x0); el.setAttribute('height', z1 - z0);
-    el.setAttribute('fill', '#6f6a61');
+    el.setAttribute('fill', '#7d776c');
     el.setAttribute('rx', 0.03);
     svg.appendChild(el);
   }
-
   const marker = document.createElementNS('http://www.w3.org/2000/svg', 'g');
   marker.setAttribute('id', 'mmMarker');
-  const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-  dot.setAttribute('r', 0.17); dot.setAttribute('fill', '#2f4a3c');
-  dot.setAttribute('stroke', '#fff'); dot.setAttribute('stroke-width', 0.09);
   const cone = document.createElementNS('http://www.w3.org/2000/svg', 'path');
   cone.setAttribute('d', 'M 0 0 L -0.26 -0.52 A 0.58 0.58 0 0 1 0.26 -0.52 Z');
   cone.setAttribute('fill', 'rgba(47,74,60,0.22)');
-  cone.setAttribute('transform', 'translate(0,0)');
+  const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+  dot.setAttribute('r', 0.17); dot.setAttribute('fill', '#2f4a3c');
+  dot.setAttribute('stroke', '#fff'); dot.setAttribute('stroke-width', 0.09);
   marker.appendChild(cone); marker.appendChild(dot);
   svg.appendChild(marker);
-
   $('#mmSvg').replaceWith(svg);
   return svg;
 }
-
 const mmSvg = buildMinimap();
-
 function updateMarker(x, z, yaw) {
   const m = $('#mmMarker');
   if (!m) return;
   m.setAttribute('transform', `translate(${x} ${z})`);
-  const cone = m.lastChild;
+  const cone = m.firstChild;
   cone.setAttribute('transform', `rotate(${THREE.MathUtils.radToDeg(yaw)})`);
 }
 
@@ -606,66 +596,12 @@ function buildCards() {
     const b = document.createElement('button');
     b.className = 'card';
     b.dataset.id = r.id;
-    b.innerHTML = `<span class="thumb"><span class="thumb-ph"></span></span>
+    b.innerHTML = `<span class="thumb"><img src="assets/thumbs/${r.id}.jpg" alt="${r.name}" loading="lazy"></span>
       <span class="card-name">${r.name}</span>`;
     b.addEventListener('click', () => goToRoom(i));
     wrap.appendChild(b);
   });
   $('#roomCount').textContent = '01 / ' + String(ROOMS.length).padStart(2, '0');
-}
-
-/* ══════════════ 썸네일 ══════════════ */
-function makeThumbnails() {
-  let tr;
-  try {
-    tr = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: false });
-  } catch (e) { return; }
-  tr.setSize(384, 240);
-  tr.outputColorSpace = THREE.SRGBColorSpace;
-  tr.toneMapping = THREE.ACESFilmicToneMapping;
-  tr.toneMappingExposure = 1.12;
-  tr.shadowMap.enabled = true;
-  tr.shadowMap.type = THREE.PCFSoftShadowMap;
-
-  const cam = new THREE.PerspectiveCamera(70, 384 / 240, 0.05, 120);
-  const shots = [];
-  let i = 0;
-
-  const step = () => {
-    if (i >= ROOMS.length) {
-      tr.dispose();
-      fillGallery(shots);
-      return;
-    }
-    const r = ROOMS[i];
-    cam.position.set(r.eye[0], r.eye[1], r.eye[2]);
-    cam.lookAt(r.target[0], r.target[1], r.target[2]);
-    cam.updateMatrixWorld();
-    tr.render(scene, cam);
-    let url = '';
-    try { url = tr.domElement.toDataURL('image/jpeg', 0.75); } catch (e) { url = ''; }
-    if (url) {
-      const card = $(`.card[data-id="${r.id}"] .thumb`);
-      if (card) card.style.backgroundImage = `url(${url})`;
-      card && card.classList.add('has-img');
-      shots.push({ id: r.id, name: r.name, url });
-    }
-    i++;
-    requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
-}
-
-function fillGallery(shots) {
-  const wrap = $('#gallery');
-  if (!wrap || !shots.length) return;
-  wrap.innerHTML = '';
-  for (const s of shots) {
-    const fig = document.createElement('figure');
-    fig.innerHTML = `<img src="${s.url}" alt="${s.name}" loading="lazy"><figcaption>${s.name}</figcaption>`;
-    wrap.appendChild(fig);
-  }
-  $('#galleryWrap').hidden = false;
 }
 
 /* ══════════════ 모달 ══════════════ */
@@ -680,9 +616,7 @@ function closeModals() {
   $$('.modal').forEach((m) => { m.classList.remove('open'); m.setAttribute('aria-hidden', 'true'); });
   document.body.classList.remove('modal-open');
 }
-$$('.modal').forEach((m) => {
-  m.addEventListener('click', (e) => { if (e.target === m) closeModals(); });
-});
+$$('.modal').forEach((m) => m.addEventListener('click', (e) => { if (e.target === m) closeModals(); }));
 $$('[data-close]').forEach((b) => b.addEventListener('click', closeModals));
 $('#btnPlan').addEventListener('click', () => openModal('planModal'));
 $('#btnHelp').addEventListener('click', () => openModal('helpModal'));
@@ -691,13 +625,14 @@ $('#btnHelp').addEventListener('click', () => openModal('helpModal'));
 let hintTimer = null;
 function hint(msg) {
   const el = $('#toast');
+  if (!el) return;
   el.textContent = msg;
   el.classList.add('on');
   clearTimeout(hintTimer);
-  hintTimer = setTimeout(() => el.classList.remove('on'), 2600);
+  hintTimer = setTimeout(() => el.classList.remove('on'), 2800);
 }
 
-/* ══════════════ URL 동기화 ══════════════ */
+/* ══════════════ URL ══════════════ */
 function syncUrl() {
   try {
     const u = new URL(location.href);
@@ -706,11 +641,9 @@ function syncUrl() {
     history.replaceState(null, '', u.pathname + '?' + u.searchParams.toString() + u.hash);
   } catch (e) { /* 무시 */ }
 }
-
 function readUrl() {
   const p = new URLSearchParams(location.search);
-  const rid = p.get('room');
-  const idx = ROOMS.findIndex((r) => r.id === rid);
+  const idx = ROOMS.findIndex((r) => r.id === p.get('room'));
   return {
     room: idx >= 0 ? idx : 0,
     mode: ['pano', 'walk', 'doll'].includes(p.get('mode')) ? p.get('mode') : 'pano',
@@ -721,26 +654,25 @@ function readUrl() {
 function resize() {
   const r = stage.getBoundingClientRect();
   const w = Math.round(r.width), h = Math.round(r.height);
-  if (!w || !h || (w === lastW && h === lastH)) return;
-  lastW = w; lastH = h;
-  renderer.setSize(w, h, false);
-  camera.aspect = w / h;
-  camera.updateProjectionMatrix();
+  if (!w || !h) return;
+  if (w !== lastW || h !== lastH) {
+    lastW = w; lastH = h;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    applyPano();
+  }
 }
-let lastW = 0, lastH = 0;
 window.addEventListener('resize', resize);
-if (window.ResizeObserver) new ResizeObserver(resize).observe(stage);
+if (window.ResizeObserver) new ResizeObserver(() => { resize(); applyPano(); }).observe(stage);
 
 const clock = new THREE.Clock();
 let firstFrame = true;
-let paused = false;
 
 function loop() {
   requestAnimationFrame(loop);
   if (paused) return;
-  resize();
   const dt = Math.min(clock.getDelta(), 0.05);
-
   if (tween) {
     const k = clamp((performance.now() - tween.start) / tween.dur, 0, 1);
     const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
@@ -753,19 +685,14 @@ function loop() {
     camera.position.copy(c.pos);
     camera.quaternion.copy(c.quat);
   }
-
-  // 미니맵 마커
   if (state.mode === 'walk') updateMarker(state.walk.pos.x, state.walk.pos.z, state.walk.yaw);
-  else if (state.mode === 'pano') updateMarker(state.pano.target.x, state.pano.target.z, state.pano.yaw);
   else updateMarker(DOLL.cx, DOLL.cz, state.doll.azim);
 
   renderer.render(scene, camera);
-
   if (firstFrame) {
     firstFrame = false;
     renderer.shadowMap.needsUpdate = true;
-    setTimeout(() => $('#loader').classList.add('out'), 180);
-    makeThumbnails();
+    setTimeout(() => $('#loader') && $('#loader').classList.add('out'), 400);
   }
 }
 
@@ -776,21 +703,26 @@ function init() {
   const u = readUrl();
   state.room = u.room;
   updateRoomUI();
-  seedRoom(state.room, 'pano');
-  seedRoom(state.room, 'walk');
-  if (u.mode !== 'pano') {
-    setMode(u.mode, { instant: true, force: true });
-  } else {
-    const c = modeCamera('pano');
-    camera.position.copy(c.pos);
-    camera.quaternion.copy(c.quat);
-    applyClip(false);
+  seedWalk(state.room);
+  if (u.mode === 'pano') {
     document.body.dataset.mode = 'pano';
     $$('.mode').forEach((b) => b.classList.toggle('is-on', b.dataset.mode === 'pano'));
     $('#walkpad').hidden = true;
+    panoEl.hidden = false;
+    canvas.style.visibility = 'hidden';
+    seedPano(state.room);
+    showPano(state.room, { instant: true });
+    paused = true;
+  } else {
+    state.mode = u.mode;
+    document.body.dataset.mode = u.mode;
+    $$('.mode').forEach((b) => b.classList.toggle('is-on', b.dataset.mode === u.mode));
+    panoEl.hidden = true;
+    if (u.mode === 'doll') applyDoll(true);
+    else { seedWalk(state.room); $('#walkpad').hidden = false; }
+    loop();
   }
-  loop();
-  setTimeout(() => { if (!$('#loader').classList.contains('out')) $('#loader').classList.add('out'); }, 4000);
+  setTimeout(() => { $('#loader') && $('#loader').classList.add('out'); }, 6000);
 }
 
 $$('.mode').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
@@ -801,9 +733,11 @@ $('#mmToggle').addEventListener('click', () => $('#minimap').classList.toggle('f
 init();
 
 window.__tour = {
-  state, ROOMS, unit, camera, scene, renderer, setMode, goToRoom,
+  state, ROOMS, unit, camera, scene, renderer, setMode, goToRoom, applyPano,
   pause(v) { paused = !!v; },
-  canWalk,
-  roomAt,
-  renderOnce() { tween = null; const c = modeCamera(); camera.position.copy(c.pos); camera.quaternion.copy(c.quat); renderer.render(scene, camera); },
+  canWalk, roomAt,
+  renderOnce() {
+    tween = null; const c = modeCamera(); camera.position.copy(c.pos); camera.quaternion.copy(c.quat);
+    renderer.render(scene, camera);
+  },
 };
